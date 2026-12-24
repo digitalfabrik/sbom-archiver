@@ -1,0 +1,37 @@
+# Creates a GitHub release when a version tag (YYYY.M.N, as created by bumpver)
+# is pushed. The tag must match the version in pyproject.toml and the tagged
+# commit must be part of the main branch.
+name: release
+
+on:
+  push:
+    tags:
+      - '[0-9][0-9][0-9][0-9].[0-9]*.[0-9]*'
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  verify-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: echo "$TAG" | grep -Eq '^[0-9]{4}\.([1-9]|1[0-2])\.[0-9]+$'
+      - run: grep -Fxq "version = \"$TAG\"" pyproject.toml
+      - run: git fetch origin main:refs/remotes/origin/main
+      - run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+
+  release:
+    needs: verify-tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
